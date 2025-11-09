@@ -317,22 +317,36 @@ interface LanguageMapping {
   fieldMappings: FieldMapping[];
 }
 
+interface BatchSettings {
+  maxConcurrent: number;     // Always 1 for sequential processing
+  showProgress: boolean;
+  skipOnErrors: boolean;
+  batchSize: number;         // Always 1 for sequential processing
+  enableTimeEstimates: boolean;
+}
+
 interface AnkiSyncSettings {
   ankiConnectPort: number;
   requiredTag: string;     // e.g., "vocab"
   languageMappings: LanguageMapping[];
+  batchSettings: BatchSettings;
 }
 ```
 
 ### Current File Structure
-- `main.ts`: Plugin class with lifecycle management, commands, and core sync orchestration (631 lines)
-- `src/types.ts`: All TypeScript interfaces and type definitions
-- `src/settings.ts`: Settings interfaces and default values
+- `main.ts`: Plugin class with lifecycle management, commands, and core sync orchestration (~750 lines)
+- `src/types.ts`: All TypeScript interfaces and type definitions (including batch types)
+- `src/settings.ts`: Settings interfaces and default values (including batch defaults)
+- `src/batch-sync.ts`: Batch processing service with sequential operations
 - `src/utils/tag-analyzer.ts`: Tag analysis and sync status checking utilities
 - `src/utils/validator.ts`: Frontmatter validation logic
-- `src/ui/error-modal.ts`: Error modal UI component
+- `src/ui/`: UI components directory
+  - `error-modal.ts`: Error modal UI component
+  - `progress-modal.ts`: Real-time progress tracking modal
+  - `file-selector-modal.ts`: Multi-file selection interface
+  - `batch-results-modal.ts`: Comprehensive results display modal
 - `anki-connect.ts`: AnkiConnect API service wrapper
-- `styles.css`: Complete styling for settings UI and error modals
+- `styles.css`: Complete styling for all UI components (settings, modals, batch operations)
 - `manifest.json`: Plugin metadata
 - `package.json`: Dependencies and build scripts
 
@@ -356,6 +370,10 @@ interface AnkiSyncSettings {
 - ✅ **Sync Status Tracking**: Notes properly marked as synced after successful sync
 - ✅ **Duplicate Prevention**: Already synced notes detected and handled appropriately
 - ✅ **Force Sync**: Ability to re-sync already synced notes working
+- ✅ **Batch Operations**: Sequential batch processing fully functional
+- ✅ **Progress Tracking**: Real-time progress updates with cancellation support
+- ✅ **File Selection**: Multi-file selector with search functionality
+- ✅ **Results Reporting**: Comprehensive batch results with export capability
 
 ### 🔧 Configuration Requirements
 **AnkiConnect Setup**:
@@ -368,13 +386,22 @@ interface AnkiSyncSettings {
 - Create corresponding decks and note types in Anki
 - Set up field mappings between frontmatter and Anki fields
 
+### ✅ Batch Operations Implementation (COMPLETED)
+8. **Batch Sync System**
+   - Sequential processing (one note at a time) for reliability
+   - "Sync all eligible notes" command for vault-wide operations
+   - "Sync selected notes" command with multi-file selector interface
+   - Real-time progress tracking with cancellation support
+   - Comprehensive error handling with detailed results reporting
+   - Export functionality for batch results
+   - Configurable batch settings (skip on errors, progress display)
+
 ### 🚀 Potential Future Enhancements
 1. **Unprocessed Notes Tracking**: System to track notes that failed sync
-2. **Batch Sync**: Sync multiple notes at once
-3. **Card Updates**: Update existing cards instead of creating duplicates
-4. **Media Handling**: Support for images, audio, and other media
-5. **Sync Status Indicators**: Visual indicators in the UI
-6. **Mobile Support**: Compatibility testing and adjustments
+2. **Card Updates**: Update existing cards instead of creating duplicates
+3. **Media Handling**: Support for images, audio, and other media
+4. **Sync Status Indicators**: Visual indicators in the UI
+5. **Mobile Support**: Compatibility testing and adjustments
 
 ### Build Commands
 - `npm run dev`: Development build with watch
@@ -386,6 +413,7 @@ interface AnkiSyncSettings {
 - **Field Mapping Errors**: Detailed error messages guide users to fix mappings
 - **Connection Issues**: Clear error messages with troubleshooting steps
 - **Debug Logging**: Comprehensive logging available for troubleshooting
+- **Batch Processing Race Conditions**: **FIXED** - Implemented sequential processing to eliminate duplicate requests and race conditions
 
 ## References
 

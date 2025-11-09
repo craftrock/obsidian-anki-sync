@@ -1,15 +1,20 @@
 import { App, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import { AnkiConnectService, AnkiNoteData } from './anki-connect';
-import { AnkiSyncSettings, LanguageMapping, ValidationResult, TagAnalysisResult } from './src/types';
+import { AnkiSyncSettings, LanguageMapping, ValidationResult, TagAnalysisResult, BatchOperation } from './src/types';
 import { DEFAULT_SETTINGS } from './src/settings';
 import { TagAnalyzer } from './src/utils/tag-analyzer';
 import { NoteValidator } from './src/utils/validator';
 import { ErrorModal } from './src/ui/error-modal';
+import { BatchSyncProcessor } from './src/batch-sync';
+import { ProgressModal } from './src/ui/progress-modal';
+import { FileSelectorModal } from './src/ui/file-selector-modal';
+import { BatchResultsModal } from './src/ui/batch-results-modal';
 
 export default class AnkiSync extends Plugin {
 	settings: AnkiSyncSettings;
 	private tagAnalyzer: TagAnalyzer;
 	private noteValidator: NoteValidator;
+	private batchProcessor: BatchSyncProcessor;
 
 	async onload() {
 		await this.loadSettings();
@@ -17,6 +22,7 @@ export default class AnkiSync extends Plugin {
 		// Initialize utility classes
 		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
 		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
+		this.batchProcessor = new BatchSyncProcessor(this.app, this.settings);
 
 		this.addCommand({
 			id: 'anki-sync-current-note',
@@ -67,6 +73,9 @@ export default class AnkiSync extends Plugin {
 			}
 		})
 
+		// Add batch commands
+		this.addBatchCommands();
+
 		// This adds a settings tab so the user can configure various aspects of the plugin
 		this.addSettingTab(new AnkiSyncSettingTab(this.app, this));
 	}
@@ -75,11 +84,175 @@ export default class AnkiSync extends Plugin {
 
 	}
 
+	private addBatchCommands(): void {
+		// Sync all eligible notes
+		this.addCommand({
+			id: 'anki-sync-all-eligible',
+			name: 'Sync all eligible notes',
+			callback: () => this.syncAllEligibleNotes()
+		});
+		
+		// Sync selected notes
+		this.addCommand({
+			id: 'anki-sync-selected-notes',
+			name: 'Sync selected notes',
+			callback: () => this.syncSelectedNotes()
+		});
+	}
+
+	private async syncAllEligibleNotes(): Promise<void> {
+		try {
+			// Create operation
+			const operation: BatchOperation = {
+				id: `batch_${Date.now()}`,
+				type: 'all',
+				status: 'pending',
+				progress: {
+					current: 0,
+					total: 0,
+					percentage: 0,
+					currentFileName: 'Preparing...',
+					startTime: Date.now(),
+					estimatedTimeRemaining: 0,
+					errors: [],
+					successes: []
+				},
+				settings: this.settings.batchSettings
+			};
+			
+			// Show progress modal
+			const progressModal = new ProgressModal(this.app, operation, {
+				onComplete: (result) => {
+					// Show results modal when complete
+					new BatchResultsModal(this.app, result).open();
+				},
+				onCancel: () => {
+					// Cancel the operation
+					this.batchProcessor.cancelCurrentOperation();
+				}
+			});
+			
+			progressModal.open();
+			
+			// Set up progress callback
+			this.batchProcessor.setProgressCallback((progress) => {
+				operation.progress = progress;
+				progressModal.updateOperation(operation);
+			});
+			
+			// Start the batch operation
+			const result = await this.batchProcessor.syncAllEligibleNotes(this.settings.batchSettings);
+			
+			// Update operation with result
+			(operation as any).result = result;
+			operation.status = result.failed === 0 ? 'completed' : 'completed';
+			
+		} catch (error) {
+			new ErrorModal(this.app, {
+				title: 'Batch Sync Failed',
+				message: `Failed to sync all eligible notes: ${error instanceof Error ? error.message : 'Unknown error'}`,
+				actions: [
+					{
+						text: 'Close',
+						primary: true,
+						callback: () => {}
+					}
+				]
+			}).open();
+		}
+	}
+
+	private async syncSelectedNotes(): Promise<void> {
+		try {
+			// Get eligible files
+			const eligibleFiles = this.batchProcessor['getEligibleFiles']();
+			
+			if (eligibleFiles.length === 0) {
+				new ErrorModal(this.app, {
+					title: 'No Eligible Notes',
+					message: 'No notes found that are eligible for syncing. Notes must have exactly one vocab tag and not be already synced.',
+					actions: [
+						{
+							text: 'Close',
+							primary: true,
+							callback: () => {}
+						}
+					]
+				}).open();
+				return;
+			}
+			
+			// Show file selector modal
+			const fileSelectorModal = new FileSelectorModal(this.app, eligibleFiles, (selectedFiles) => {
+				if (selectedFiles.length === 0) {
+					return;
+				}
+				
+				// Create operation
+				const operation: BatchOperation = {
+					id: `batch_${Date.now()}`,
+					type: 'selected',
+					status: 'pending',
+					progress: {
+						current: 0,
+						total: selectedFiles.length,
+						percentage: 0,
+						currentFileName: 'Preparing...',
+						startTime: Date.now(),
+						estimatedTimeRemaining: 0,
+						errors: [],
+						successes: []
+					},
+					settings: this.settings.batchSettings
+				};
+				
+				// Show progress modal
+				const progressModal = new ProgressModal(this.app, operation, {
+					onComplete: (result) => {
+						// Show results modal when complete
+						new BatchResultsModal(this.app, result).open();
+					},
+					onCancel: () => {
+						// Cancel the operation
+						this.batchProcessor.cancelCurrentOperation();
+					}
+				});
+				
+				progressModal.open();
+				
+				// Set up progress callback
+				this.batchProcessor.setProgressCallback((progress) => {
+					operation.progress = progress;
+					progressModal.updateOperation(operation);
+				});
+				
+				// Start the batch operation
+				this.batchProcessor.syncSelectedNotes(selectedFiles, this.settings.batchSettings);
+			});
+			
+			fileSelectorModal.open();
+			
+		} catch (error) {
+			new ErrorModal(this.app, {
+				title: 'File Selection Failed',
+				message: `Failed to show file selector: ${error instanceof Error ? error.message : 'Unknown error'}`,
+				actions: [
+					{
+						text: 'Close',
+						primary: true,
+						callback: () => {}
+					}
+				]
+			}).open();
+		}
+	}
+
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
 		// Reinitialize utilities with new settings
 		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
 		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
+		this.batchProcessor = new BatchSyncProcessor(this.app, this.settings);
 	}
 
 	async saveSettings() {
@@ -87,6 +260,7 @@ export default class AnkiSync extends Plugin {
 		// Reinitialize utilities with new settings
 		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
 		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
+		this.batchProcessor = new BatchSyncProcessor(this.app, this.settings);
 	}
 
 	async syncNote(file: any, tagAnalysis: TagAnalysisResult) {
@@ -514,6 +688,46 @@ class AnkiSyncSettingTab extends PluginSettingTab {
 			this.plugin.saveSettings();
 			this.renderLanguageMappings(mappingsContainer);
 		};
+
+		// Add batch operations settings
+		containerEl.createEl('h3', { text: 'Batch Operations Settings' });
+
+		new Setting(containerEl)
+			.setName('Processing Mode')
+			.setDesc('Notes are processed sequentially (one at a time) to ensure reliability and prevent duplicates')
+			.addText(text => text
+				.setValue('Sequential (1 note at a time)')
+				.setDisabled(true));
+
+		new Setting(containerEl)
+			.setName('Skip on Errors')
+			.setDesc('Continue processing remaining notes when one fails (recommended for batch operations)')
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.batchSettings.skipOnErrors)
+				.onChange(async (value) => {
+					this.plugin.settings.batchSettings.skipOnErrors = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Show Progress')
+			.setDesc('Display progress modal during batch operations')
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.batchSettings.showProgress)
+				.onChange(async (value) => {
+					this.plugin.settings.batchSettings.showProgress = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Enable Time Estimates')
+			.setDesc('Show estimated time remaining during batch operations')
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.batchSettings.enableTimeEstimates)
+				.onChange(async (value) => {
+					this.plugin.settings.batchSettings.enableTimeEstimates = value;
+					await this.plugin.saveSettings();
+				}));
 	}
 
 	renderLanguageMappings(container: Element) {
