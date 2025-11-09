@@ -1,11 +1,11 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
-	"version": "1.0.0",
-	"minAppVersion": "0.15.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
-	"isDesktopOnly": false
+	"manifest_version": 2,
+	"id": "anki-sync",
+	"name": "Anki Sync",
+	"version": "0.0.1",
+	"minAppVersion": "1.9.0",
+	"description": "Creates Anki cards based on frontmatter of individual Obsidian notes",
+	"author": "craftrock",
+	"authorUrl": "https://github.com/craftrock",
+	"isDesktopOnly": true
 }

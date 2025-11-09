@@ -1,8 +1,95 @@
-/*
+.language-mappings-container {
+	margin-top: 20px;
+}
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.language-mapping {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 16px;
+	margin-bottom: 16px;
+	background-color: var(--background-secondary);
+}
 
-If your plugin does not need CSS, delete this file.
+.field-mapping {
+	margin-left: 20px;
+	padding: 12px;
+	border-left: 2px solid var(--background-modifier-border);
+	margin-bottom: 8px;
+}
 
-*/
+.mod-warning {
+	background-color: var(--color-red);
+	color: var(--text-on-accent);
+	border: none;
+	padding: 4px 8px;
+	border-radius: 4px;
+	margin-left: 8px;
+}
+
+.mod-warning:hover {
+	background-color: var(--color-red-hover);
+}
+
+/* Error Modal Styles */
+.error-modal-title {
+	color: var(--color-red);
+	margin-bottom: 16px;
+	text-align: center;
+}
+
+.error-modal-message {
+	margin-bottom: 20px;
+	line-height: 1.5;
+}
+
+.error-modal-details {
+	margin-bottom: 20px;
+}
+
+.error-modal-details summary {
+	cursor: pointer;
+	color: var(--text-muted);
+	margin-bottom: 8px;
+}
+
+.error-modal-details pre {
+	background-color: var(--background-secondary);
+	padding: 12px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.9em;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.error-modal-actions {
+	display: flex;
+	gap: 12px;
+	justify-content: flex-end;
+	margin-top: 24px;
+}
+
+.error-modal-actions button {
+	padding: 8px 16px;
+	border-radius: 4px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--interactive-normal);
+	color: var(--text-normal);
+	cursor: pointer;
+	font-size: 14px;
+}
+
+.error-modal-actions button:hover {
+	background-color: var(--interactive-hover);
+}
+
+.error-modal-actions button.mod-cta {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
+}
+
+.error-modal-actions button.mod-cta:hover {
+	background-color: var(--interactive-accent-hover);
+}

@@ -242,6 +242,128 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
 - Settings not persisting: ensure `loadData`/`saveData` are awaited and you re-render the UI after changes.
 - Mobile-only issues: confirm you're not using desktop-only APIs; check `isDesktopOnly` and adjust.
 
+## Project Context (Anki Sync Plugin)
+
+### Current Implementation Status
+- **Plugin Type**: Obsidian Community Plugin for syncing notes with Anki
+- **Architecture**: Tag-based dynamic mapping system with full AnkiConnect integration
+- **Status**: ✅ **Fully Functional** - Creates Anki cards from Obsidian notes
+- **Version**: 0.0.1 (Development)
+
+### ✅ Completed Features
+1. **Tag Analysis System**
+   - Hierarchical tag parsing (e.g., `deu/vocab` → language code `deu`)
+   - Validates exactly one vocab tag per note
+   - Handles multiple vocab tags as error condition
+   - Maps language code to appropriate configuration
+
+2. **Settings & Configuration**
+   - Dynamic language mapping configuration
+   - Field mapping system (frontmatter → Anki fields)
+   - Required/optional field validation
+   - Complete settings UI for language and field mappings
+   - AnkiConnect port configuration
+
+3. **Error Modal System**
+   - Replaced console.error with proper modal UI
+   - Contextual error messages with actionable steps
+   - Expandable details for debugging
+   - Action buttons (Open Note, Open Settings, Close)
+
+4. **Frontmatter Validation**
+   - Validates required fields based on mapping configuration
+   - Extracts and maps frontmatter values to Anki fields
+   - Handles empty values and missing fields gracefully
+   - Detailed error reporting with field guidance
+
+5. **AnkiConnect Integration**
+   - Full API wrapper service (`anki-connect.ts`)
+   - Connection testing and permission validation
+   - Deck and note type existence validation (no auto-creation)
+   - Card creation with proper error handling
+   - Success feedback with note ID and details
+
+6. **User Experience**
+   - Command availability based on tag validation only
+   - Comprehensive error handling with specific guidance
+   - Success confirmation with detailed information
+   - CORS configuration support
+
+### Settings Structure
+```typescript
+interface FieldMapping {
+  frontmatterKey: string;  // e.g., "question", "answer"
+  ankiField: string;       // e.g., "Front", "Back"
+  required: boolean;
+}
+
+interface LanguageMapping {
+  languageCode: string;    // e.g., "deu", "en"
+  deckName: string;        // e.g., "German Vocab"
+  noteType: string;        // e.g., "Basic", "Cloze"
+  fieldMappings: FieldMapping[];
+}
+
+interface AnkiSyncSettings {
+  ankiConnectPort: number;
+  requiredTag: string;     // e.g., "vocab"
+  languageMappings: LanguageMapping[];
+}
+```
+
+### Current File Structure
+- `main.ts`: Plugin class with settings, commands, validation, and sync logic
+- `anki-connect.ts`: AnkiConnect API service wrapper
+- `styles.css`: Complete styling for settings UI and error modals
+- `manifest.json`: Plugin metadata
+- `package.json`: Dependencies and build scripts
+
+### Complete Workflow
+1. **Tag Analysis**: Extract language code from hierarchical tags
+2. **Mapping Lookup**: Find configuration for extracted language code
+3. **Frontmatter Validation**: Validate required fields and extract values
+4. **Connection Testing**: Verify AnkiConnect availability and permissions
+5. **Resource Validation**: Confirm deck and note type exist in Anki
+6. **Card Creation**: Create Anki card with extracted field data
+7. **User Feedback**: Show success confirmation with note ID and details
+
+### Testing Status
+- ✅ **Connection**: AnkiConnect integration working
+- ✅ **Validation**: Deck and note type validation functional
+- ✅ **Card Creation**: Successfully creates cards in Anki
+- ✅ **Error Handling**: Comprehensive error reporting implemented
+- ✅ **User Interface**: Modal system providing clear feedback
+
+### 🔧 Configuration Requirements
+**AnkiConnect Setup**:
+- Install AnkiConnect plugin (code: 2055492159)
+- Configure CORS origins: `["http://localhost", "app://obsidian.md", "capacitor://localhost"]`
+- Ensure Anki is running when using the plugin
+
+**Obsidian Setup**:
+- Configure language mappings in plugin settings
+- Create corresponding decks and note types in Anki
+- Set up field mappings between frontmatter and Anki fields
+
+### 🚀 Potential Future Enhancements
+1. **Unprocessed Notes Tracking**: System to track notes that failed sync
+2. **Batch Sync**: Sync multiple notes at once
+3. **Card Updates**: Update existing cards instead of creating duplicates
+4. **Media Handling**: Support for images, audio, and other media
+5. **Sync Status Indicators**: Visual indicators in the UI
+6. **Mobile Support**: Compatibility testing and adjustments
+
+### Build Commands
+- `npm run dev`: Development build with watch
+- `npm run build`: Production build
+- `npm run version`: Version bump script
+
+### 🐛 Known Issues & Debugging
+- **CORS Issues**: Fixed by updating AnkiConnect config with proper origins
+- **Field Mapping Errors**: Detailed error messages guide users to fix mappings
+- **Connection Issues**: Clear error messages with troubleshooting steps
+- **Debug Logging**: Comprehensive logging available for troubleshooting
+
 ## References
 
 - Obsidian sample plugin: https://github.com/obsidianmd/obsidian-sample-plugin
