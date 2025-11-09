@@ -1,100 +1,22 @@
-import { App, Modal, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { App, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import { AnkiConnectService, AnkiNoteData } from './anki-connect';
-
-interface FieldMapping {
-	frontmatterKey: string;
-	ankiField: string;
-	required: boolean;
-}
-
-interface LanguageMapping {
-	languageCode: string;
-	deckName: string;
-	noteType: string;
-	fieldMappings: FieldMapping[];
-}
-
-interface ErrorModalOptions {
-	title: string;
-	message: string;
-	details?: string;
-	actions?: Array<{
-		text: string;
-		callback: () => void;
-		primary?: boolean;
-	}>;
-}
-
-interface ValidationResult {
-	valid: boolean;
-	errors: string[];
-	missingRequired: string[];
-	extractedFields: { [key: string]: any };
-	frontmatter?: any;
-	isSynced?: boolean;
-}
-
-interface AnkiSyncSettings {
-	ankiConnectPort: number;
-	requiredTag: string;
-	languageMappings: LanguageMapping[];
-}
-
-class ErrorModal extends Modal {
-	private options: ErrorModalOptions;
-
-	constructor(app: App, options: ErrorModalOptions) {
-		super(app);
-		this.options = options;
-	}
-
-	onOpen() {
-		const {contentEl} = this;
-		contentEl.createEl('h2', { text: this.options.title, cls: 'error-modal-title' });
-		contentEl.createEl('p', { text: this.options.message, cls: 'error-modal-message' });
-		
-		if (this.options.details) {
-			const detailsEl = contentEl.createEl('details', { cls: 'error-modal-details' });
-			detailsEl.createEl('summary', { text: 'Details' });
-			detailsEl.createEl('pre', { text: this.options.details });
-		}
-
-		const buttonContainer = contentEl.createDiv('error-modal-actions');
-		
-		if (this.options.actions && this.options.actions.length > 0) {
-			this.options.actions.forEach(action => {
-				const button = buttonContainer.createEl('button', { 
-					text: action.text,
-					cls: action.primary ? 'mod-cta' : ''
-				});
-				button.addEventListener('click', () => {
-					action.callback();
-					this.close();
-				});
-			});
-		} else {
-			const closeButton = buttonContainer.createEl('button', { text: 'Close' });
-			closeButton.addEventListener('click', () => this.close());
-		}
-	}
-
-	onClose() {
-		const {contentEl} = this;
-		contentEl.empty();
-	}
-}
-
-const DEFAULT_SETTINGS: AnkiSyncSettings = {
-	ankiConnectPort: 8765,
-	requiredTag: 'vocab',
-	languageMappings: [],
-}
+import { AnkiSyncSettings, LanguageMapping, ValidationResult, TagAnalysisResult } from './src/types';
+import { DEFAULT_SETTINGS } from './src/settings';
+import { TagAnalyzer } from './src/utils/tag-analyzer';
+import { NoteValidator } from './src/utils/validator';
+import { ErrorModal } from './src/ui/error-modal';
 
 export default class AnkiSync extends Plugin {
 	settings: AnkiSyncSettings;
+	private tagAnalyzer: TagAnalyzer;
+	private noteValidator: NoteValidator;
 
 	async onload() {
 		await this.loadSettings();
+
+		// Initialize utility classes
+		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
+		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
 
 		this.addCommand({
 			id: 'anki-sync-current-note',
@@ -105,14 +27,14 @@ export default class AnkiSync extends Plugin {
 					return false;
 				}
 
-				const tagAnalysis = this.analyzeTags(activeFile);
+				const tagAnalysis = this.tagAnalyzer.analyzeTags(activeFile);
 				if (!tagAnalysis || tagAnalysis.vocabTagCount !== 1) {
 					return false;
 				}
 
 				if (!checking) {
 					// Check if note is already synced and show appropriate error
-					if (this.isNoteSynced(activeFile)) {
+					if (this.tagAnalyzer.isNoteSynced(activeFile)) {
 						this.showAlreadySyncedError(activeFile);
 					} else {
 						this.syncNote(activeFile, tagAnalysis);
@@ -132,7 +54,7 @@ export default class AnkiSync extends Plugin {
 					return false;
 				}
 
-				const tagAnalysis = this.analyzeTags(activeFile);
+				const tagAnalysis = this.tagAnalyzer.analyzeTags(activeFile);
 				if (!tagAnalysis || tagAnalysis.vocabTagCount !== 1) {
 					return false;
 				}
@@ -155,53 +77,19 @@ export default class AnkiSync extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		// Reinitialize utilities with new settings
+		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
+		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
 	}
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+		// Reinitialize utilities with new settings
+		this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
+		this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
 	}
 
-	analyzeTags(file: any) {
-		const fileCache = this.app.metadataCache.getFileCache(file);
-		const tags = fileCache?.frontmatter?.tags;
-
-		if (!tags) {
-			return null;
-		}
-
-		const tagArray = Array.isArray(tags) ? tags : [tags];
-		const vocabTags = tagArray.filter(tag => {
-			const tagParts = tag.split('/');
-			return tagParts.includes(this.settings.requiredTag);
-		});
-
-		if (vocabTags.length === 0) {
-			return null;
-		}
-
-		const fullTags = vocabTags;
-		const languageCodes = vocabTags.map(tag => {
-			const parts = tag.split('/');
-			const vocabIndex = parts.indexOf(this.settings.requiredTag);
-			return vocabIndex > 0 ? parts[vocabIndex - 1] : null;
-		}).filter(code => code !== null);
-
-		return {
-			fullTags,
-			languageCodes,
-			vocabTagCount: vocabTags.length
-		};
-	}
-
-	private isNoteSynced(file: any): boolean {
-		const fileCache = this.app.metadataCache.getFileCache(file);
-		const frontmatter = fileCache?.frontmatter;
-		
-		// Check if anki_synced is explicitly true
-		return frontmatter?.anki_synced === true;
-	}
-
-	async syncNote(file: any, tagAnalysis: any) {
+	async syncNote(file: any, tagAnalysis: TagAnalysisResult) {
 		console.log('Syncing note:', file.basename);
 		console.log('Tag analysis:', tagAnalysis);
 
@@ -259,7 +147,7 @@ export default class AnkiSync extends Plugin {
 		console.log('Found mapping:', mapping);
 		
 		// Validate frontmatter
-		const frontmatterValidation = this.validateNoteFrontmatter(file, mapping);
+		const frontmatterValidation = this.noteValidator.validateNoteFrontmatter(file, mapping);
 		if (!frontmatterValidation.valid) {
 			this.showFrontmatterValidationError(file, frontmatterValidation, mapping);
 			return;
@@ -271,10 +159,10 @@ export default class AnkiSync extends Plugin {
 		await this.createAnkiCard(file, mapping, frontmatterValidation.extractedFields);
 	}
 
-	async forceSyncNote(file: any, tagAnalysis?: any) {
+	async forceSyncNote(file: any, tagAnalysis?: TagAnalysisResult | null) {
 		console.log('Force syncing note:', file.basename);
 		
-		const analysis = tagAnalysis || this.analyzeTags(file);
+		const analysis = tagAnalysis || this.tagAnalyzer.analyzeTags(file);
 		if (!analysis || analysis.vocabTagCount !== 1) {
 			new ErrorModal(this.app, {
 				title: 'Invalid Note for Sync',
@@ -340,7 +228,7 @@ export default class AnkiSync extends Plugin {
 		console.log('Found mapping:', mapping);
 		
 		// For force sync, we skip the sync status check in validation
-		const frontmatterValidation = this.validateNoteFrontmatterForForceSync(file, mapping);
+		const frontmatterValidation = this.noteValidator.validateNoteFrontmatterForForceSync(file, mapping);
 		if (!frontmatterValidation.valid) {
 			this.showFrontmatterValidationError(file, frontmatterValidation, mapping);
 			return;
@@ -352,130 +240,6 @@ export default class AnkiSync extends Plugin {
 		await this.createAnkiCard(file, mapping, frontmatterValidation.extractedFields);
 	}
 
-	private validateNoteFrontmatterForForceSync(file: any, mapping: LanguageMapping): ValidationResult {
-		const fileCache = this.app.metadataCache.getFileCache(file);
-		const frontmatter = fileCache?.frontmatter;
-		
-		const result: ValidationResult = {
-			valid: true,
-			errors: [],
-			missingRequired: [],
-			extractedFields: {},
-			frontmatter,
-			isSynced: this.isNoteSynced(file)
-		};
-		
-		// Check if frontmatter exists
-		if (!frontmatter) {
-			result.valid = false;
-			result.errors.push('No frontmatter found in note');
-			return result;
-		}
-		
-		// Validate required fields and extract all mapped fields
-		for (const fieldMapping of mapping.fieldMappings) {
-			const frontmatterKey = fieldMapping.frontmatterKey;
-			const value = this.extractFieldValue(frontmatter, frontmatterKey);
-			
-			// Check if required field is missing or empty
-			if (fieldMapping.required && !this.hasValue(value)) {
-				result.valid = false;
-				result.missingRequired.push(frontmatterKey);
-				result.errors.push(`Required field '${frontmatterKey}' is missing or empty`);
-			}
-			
-			// Extract field value for Anki (even if optional)
-			result.extractedFields[fieldMapping.ankiField] = this.hasValue(value) ? value : '';
-		}
-		
-		return result;
-	}
-
-	private validateNoteFrontmatter(file: any, mapping: LanguageMapping): ValidationResult {
-		const fileCache = this.app.metadataCache.getFileCache(file);
-		const frontmatter = fileCache?.frontmatter;
-		
-		const result: ValidationResult = {
-			valid: true,
-			errors: [],
-			missingRequired: [],
-			extractedFields: {},
-			frontmatter,
-			isSynced: this.isNoteSynced(file)
-		};
-		
-		// Check if note is already synced
-		if (result.isSynced) {
-			result.valid = false;
-			result.errors.push('Note has already been synced to Anki');
-			return result;
-		}
-		
-		// Check if frontmatter exists
-		if (!frontmatter) {
-			result.valid = false;
-			result.errors.push('No frontmatter found in note');
-			return result;
-		}
-		
-		// Validate required fields and extract all mapped fields
-		for (const fieldMapping of mapping.fieldMappings) {
-			const frontmatterKey = fieldMapping.frontmatterKey;
-			const value = this.extractFieldValue(frontmatter, frontmatterKey);
-			
-			// Check if required field is missing or empty
-			if (fieldMapping.required && !this.hasValue(value)) {
-				result.valid = false;
-				result.missingRequired.push(frontmatterKey);
-				result.errors.push(`Required field '${frontmatterKey}' is missing or empty`);
-			}
-			
-			// Extract field value for Anki (even if optional)
-			result.extractedFields[fieldMapping.ankiField] = this.hasValue(value) ? value : '';
-		}
-		
-		return result;
-	}
-	
-	private extractFieldValue(frontmatter: any, key: string): any {
-		if (!frontmatter) return null;
-		
-		const value = frontmatter[key];
-		
-		// Handle empty strings
-		if (typeof value === 'string' && value.trim() === '') {
-			return null;
-		}
-		
-		// Handle empty arrays
-		if (Array.isArray(value) && value.length === 0) {
-			return null;
-		}
-		
-		return value ?? null;
-	}
-	
-	private hasValue(value: any): boolean {
-		if (value === null || value === undefined) return false;
-		if (typeof value === 'string') return value.trim() !== '';
-		if (Array.isArray(value)) return value.length > 0;
-		return true;
-	}
-
-	private async markNoteAsSynced(file: any): Promise<void> {
-		try {
-			// Use Obsidian's file processing to update frontmatter
-			await this.app.fileManager.processFrontMatter(file, (frontmatter: any) => {
-				frontmatter.anki_synced = true;
-			});
-			
-			console.log(`Marked ${file.basename} as synced`);
-		} catch (error) {
-			console.error(`Failed to mark ${file.basename} as synced:`, error);
-			// Don't fail the sync operation, just log the error
-		}
-	}
-	
 	private showFrontmatterValidationError(file: any, validation: ValidationResult, mapping: LanguageMapping) {
 		const details = [
 			`Note: ${file.basename}`,
@@ -530,6 +294,20 @@ export default class AnkiSync extends Plugin {
 		}
 	}
 
+	private async markNoteAsSynced(file: any): Promise<void> {
+		try {
+			// Use Obsidian's file processing to update frontmatter
+			await this.app.fileManager.processFrontMatter(file, (frontmatter: any) => {
+				frontmatter.anki_synced = true;
+			});
+			
+			console.log(`Marked ${file.basename} as synced`);
+		} catch (error) {
+			console.error(`Failed to mark ${file.basename} as synced:`, error);
+			// Don't fail the sync operation, just log the error
+		}
+	}
+
 	private async createAnkiCard(file: any, mapping: LanguageMapping, extractedFields: { [key: string]: any }) {
 		const ankiService = new AnkiConnectService(this.settings.ankiConnectPort);
 		
@@ -562,14 +340,6 @@ export default class AnkiSync extends Plugin {
 					`Requested note type: ${mapping.noteType}\nAvailable note types: ${availableNoteTypes.join(', ') || 'None'}`);
 				return;
 			}
-
-			// Prepare note data for Anki
-			console.log('Creating Anki card with data:', {
-				deckName: mapping.deckName,
-				modelName: mapping.noteType,
-				extractedFields,
-				fieldMappings: mapping.fieldMappings
-			});
 
 			// Ensure all fields are strings and not empty
 			const ankiFields: { [key: string]: string } = {};
@@ -680,7 +450,7 @@ export default class AnkiSync extends Plugin {
 					text: 'Force Sync',
 					primary: true,
 					callback: () => {
-						const tagAnalysis = this.analyzeTags(file);
+						const tagAnalysis = this.tagAnalyzer.analyzeTags(file);
 						this.forceSyncNote(file, tagAnalysis);
 					}
 				},
@@ -806,10 +576,8 @@ class AnkiSyncSettingTab extends PluginSettingTab {
 			deleteButton.onclick = () => {
 				this.plugin.settings.languageMappings.splice(index, 1);
 				this.plugin.saveSettings();
-				this.display();
+				this.renderLanguageMappings(container);
 			};
-
-			container.createEl('hr');
 		});
 	}
 
@@ -817,49 +585,48 @@ class AnkiSyncSettingTab extends PluginSettingTab {
 		container.empty();
 
 		const mapping = this.plugin.settings.languageMappings[languageIndex];
-		mapping.fieldMappings.forEach((fieldMapping, fieldIndex) => {
+		
+		mapping.fieldMappings.forEach((fieldMapping, index) => {
 			const fieldEl = container.createDiv('field-mapping');
 
 			new Setting(fieldEl)
 				.setName('Frontmatter Key')
-				.setDesc('Key in note frontmatter')
+				.setDesc('Key in note frontmatter (e.g., "question", "answer")')
 				.addText(text => text
 					.setPlaceholder('question')
 					.setValue(fieldMapping.frontmatterKey)
 					.onChange(async (value) => {
-						this.plugin.settings.languageMappings[languageIndex].fieldMappings[fieldIndex].frontmatterKey = value.trim();
+						this.plugin.settings.languageMappings[languageIndex].fieldMappings[index].frontmatterKey = value.trim();
 						await this.plugin.saveSettings();
 					}));
 
 			new Setting(fieldEl)
 				.setName('Anki Field')
-				.setDesc('Field name in Anki')
+				.setDesc('Corresponding field in Anki (e.g., "Front", "Back")')
 				.addText(text => text
 					.setPlaceholder('Front')
 					.setValue(fieldMapping.ankiField)
 					.onChange(async (value) => {
-						this.plugin.settings.languageMappings[languageIndex].fieldMappings[fieldIndex].ankiField = value.trim();
+						this.plugin.settings.languageMappings[languageIndex].fieldMappings[index].ankiField = value.trim();
 						await this.plugin.saveSettings();
 					}));
 
 			new Setting(fieldEl)
 				.setName('Required')
-				.setDesc('Is this field required?')
+				.setDesc('Is this field required for sync?')
 				.addToggle(toggle => toggle
 					.setValue(fieldMapping.required)
 					.onChange(async (value) => {
-						this.plugin.settings.languageMappings[languageIndex].fieldMappings[fieldIndex].required = value;
+						this.plugin.settings.languageMappings[languageIndex].fieldMappings[index].required = value;
 						await this.plugin.saveSettings();
 					}));
 
-			const deleteFieldButton = fieldEl.createEl('button', { text: 'Delete', cls: 'mod-warning' });
-			deleteFieldButton.onclick = () => {
-				this.plugin.settings.languageMappings[languageIndex].fieldMappings.splice(fieldIndex, 1);
+			const deleteButton = fieldEl.createEl('button', { text: 'Delete Field Mapping', cls: 'mod-warning' });
+			deleteButton.onclick = () => {
+				this.plugin.settings.languageMappings[languageIndex].fieldMappings.splice(index, 1);
 				this.plugin.saveSettings();
 				this.renderFieldMappings(container, languageIndex);
 			};
-
-			container.createEl('hr');
 		});
 	}
 }

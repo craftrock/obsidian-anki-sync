@@ -164,20 +164,25 @@ Follow Obsidian's **Developer Policies** and **Plugin Guidelines**. In particula
 **main.ts** (minimal, lifecycle only):
 ```ts
 import { Plugin } from "obsidian";
-import { MySettings, DEFAULT_SETTINGS } from "./settings";
-import { registerCommands } from "./commands";
+import { MySettings, DEFAULT_SETTINGS } from "./src/settings";
+import { TagAnalyzer } from "./src/utils/tag-analyzer";
+import { NoteValidator } from "./src/utils/validator";
 
 export default class MyPlugin extends Plugin {
   settings: MySettings;
+  private tagAnalyzer: TagAnalyzer;
+  private noteValidator: NoteValidator;
 
   async onload() {
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
-    registerCommands(this);
+    this.tagAnalyzer = new TagAnalyzer(this.app, this.settings);
+    this.noteValidator = new NoteValidator(this.app, this.tagAnalyzer);
+    // Register commands and settings tab
   }
 }
 ```
 
-**settings.ts**:
+**src/settings.ts**:
 ```ts
 export interface MySettings {
   enabled: boolean;
@@ -320,7 +325,12 @@ interface AnkiSyncSettings {
 ```
 
 ### Current File Structure
-- `main.ts`: Plugin class with settings, commands, validation, sync logic, and sync status tracking
+- `main.ts`: Plugin class with lifecycle management, commands, and core sync orchestration (631 lines)
+- `src/types.ts`: All TypeScript interfaces and type definitions
+- `src/settings.ts`: Settings interfaces and default values
+- `src/utils/tag-analyzer.ts`: Tag analysis and sync status checking utilities
+- `src/utils/validator.ts`: Frontmatter validation logic
+- `src/ui/error-modal.ts`: Error modal UI component
 - `anki-connect.ts`: AnkiConnect API service wrapper
 - `styles.css`: Complete styling for settings UI and error modals
 - `manifest.json`: Plugin metadata
