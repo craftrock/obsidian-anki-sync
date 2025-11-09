@@ -93,16 +93,13 @@ export class BatchSyncProcessor {
 			await this.testAnkiConnectConnection();
 			
 			// Process files sequentially (one by one)
-			console.log(`Starting sequential batch processing of ${files.length} files`);
 			
 			for (let i = 0; i < files.length; i++) {
 				if (this.currentOperation?.status === 'cancelled') {
-					console.log('Batch processing cancelled');
 					break;
 				}
 				
 				const file = files[i];
-				console.log(`Processing file ${i + 1}/${files.length}: ${file.basename}`);
 				
 				// Update current file name before processing
 				this.currentOperation.progress.currentFileName = file.basename;
@@ -110,7 +107,6 @@ export class BatchSyncProcessor {
 				
 				try {
 					const noteResult = await this.processNote(file);
-					console.log(`Successfully processed: ${file.basename}`);
 					
 					if (noteResult instanceof BatchSuccess) {
 						result.successful++;
@@ -126,20 +122,18 @@ export class BatchSyncProcessor {
 						}
 					}
 				} catch (error) {
-					console.error(`Failed to process ${file.basename}:`, error);
 					const errorResult = this.createErrorFromRejection(error);
 					result.failed++;
 					result.errors.push(errorResult);
 					this.currentOperation!.progress.errors.push(errorResult);
 					
-					if (!settings.skipOnErrors) {
-						console.log('Stopping batch processing due to error and skipOnErrors=false');
+if (!settings.skipOnErrors) {
 						throw new Error(`Batch processing stopped due to error: ${errorResult.error}`);
 					}
 				}
 			}
 			
-			console.log(`Batch processing completed. Successful: ${result.successful}, Failed: ${result.failed}`);
+			
 			
 			// Final progress update
 			this.currentOperation.progress.currentFileName = 'Completed';
@@ -198,6 +192,9 @@ export class BatchSyncProcessor {
 				throw new Error(`Note type '${mapping.noteType}' does not exist in Anki`);
 			}
 			
+			// Extract and convert tags for Anki
+			const extractedTags = this.tagAnalyzer.convertObsidianTagsToAnki(file);
+
 			// Create Anki card
 			const noteData: AnkiNoteData = {
 				deckName: mapping.deckName,
@@ -208,6 +205,11 @@ export class BatchSyncProcessor {
 					duplicateScope: "deck"
 				}
 			};
+
+			// Only add tags field if there are tags to include
+			if (extractedTags && extractedTags.length > 0) {
+				noteData.tags = extractedTags;
+			}
 			
 			const noteId = await this.ankiService.addNote(noteData);
 			
@@ -278,8 +280,7 @@ export class BatchSyncProcessor {
 				await this.app.vault.modify(file, newContent);
 			}
 		} catch (error) {
-			// Don't fail the batch operation if we can't mark as synced, but log it
-			console.error(`Failed to mark note as synced: ${file.path}`, error);
+			// Don't fail the batch operation if we can't mark as synced
 		}
 	}
 	

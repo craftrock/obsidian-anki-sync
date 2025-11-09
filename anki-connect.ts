@@ -30,11 +30,6 @@ export class AnkiConnectService {
 			params
 		};
 
-		console.log(`AnkiConnect request - Action: ${action}`, {
-			url: this.baseUrl,
-			body: requestBody
-		});
-
 		try {
 			const response = await fetch(this.baseUrl, {
 				method: 'POST',
@@ -44,16 +39,13 @@ export class AnkiConnectService {
 				body: JSON.stringify(requestBody)
 			});
 
-			console.log(`AnkiConnect response - Status: ${response.status}`);
-
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
 			}
 
 			const responseData: AnkiConnectResponse = await response.json();
-			console.log(`AnkiConnect response - Data:`, responseData);
 			
-if (responseData.error) {
+			if (responseData.error) {
 				throw new Error(responseData.error || 'Unknown AnkiConnect error');
 			}
 

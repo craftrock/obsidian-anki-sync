@@ -55,4 +55,30 @@ export class TagAnalyzer {
 		// Check if anki_synced is explicitly true
 		return frontmatter?.anki_synced === true;
 	}
+
+	convertObsidianTagsToAnki(file: any): string[] {
+		const fileCache = this.app.metadataCache.getFileCache(file);
+		const tags = fileCache?.frontmatter?.tags;
+
+		if (!tags) {
+			return [];
+		}
+
+		const tagArray = Array.isArray(tags) ? tags : [tags];
+		
+		// Filter out vocab tags and convert remaining tags to Anki format
+		const ankiTags = tagArray
+			.filter(tag => {
+				// Exclude tags that contain the required vocab tag
+				const tagParts = tag.split('/');
+				return !tagParts.includes(this.settings.requiredTag);
+			})
+			.map(tag => {
+				// Convert Obsidian hierarchy (/) to Anki hierarchy (::)
+				return tag.replace(/\//g, '::');
+			})
+			.filter(tag => tag.trim() !== ''); // Remove empty tags
+
+		return ankiTags;
+	}
 }

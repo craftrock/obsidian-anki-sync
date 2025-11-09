@@ -264,8 +264,7 @@ export default class AnkiSync extends Plugin {
 	}
 
 	async syncNote(file: any, tagAnalysis: TagAnalysisResult) {
-		console.log('Syncing note:', file.basename);
-		console.log('Tag analysis:', tagAnalysis);
+		
 
 		if (tagAnalysis.vocabTagCount > 1) {
 			new ErrorModal(this.app, {
@@ -318,8 +317,6 @@ export default class AnkiSync extends Plugin {
 			return;
 		}
 
-		console.log('Found mapping:', mapping);
-		
 		// Validate frontmatter
 		const frontmatterValidation = this.noteValidator.validateNoteFrontmatter(file, mapping);
 		if (!frontmatterValidation.valid) {
@@ -327,14 +324,11 @@ export default class AnkiSync extends Plugin {
 			return;
 		}
 		
-		console.log('Frontmatter validation passed:', frontmatterValidation.extractedFields);
-		
 		// Create Anki card
 		await this.createAnkiCard(file, mapping, frontmatterValidation.extractedFields);
 	}
 
 	async forceSyncNote(file: any, tagAnalysis?: TagAnalysisResult | null) {
-		console.log('Force syncing note:', file.basename);
 		
 		const analysis = tagAnalysis || this.tagAnalyzer.analyzeTags(file);
 		if (!analysis || analysis.vocabTagCount !== 1) {
@@ -408,8 +402,6 @@ export default class AnkiSync extends Plugin {
 			return;
 		}
 		
-		console.log('Frontmatter validation passed:', frontmatterValidation.extractedFields);
-		
 		// Create Anki card
 		await this.createAnkiCard(file, mapping, frontmatterValidation.extractedFields);
 	}
@@ -477,7 +469,6 @@ export default class AnkiSync extends Plugin {
 			
 			console.log(`Marked ${file.basename} as synced`);
 		} catch (error) {
-			console.error(`Failed to mark ${file.basename} as synced:`, error);
 			// Don't fail the sync operation, just log the error
 		}
 	}
@@ -521,6 +512,9 @@ export default class AnkiSync extends Plugin {
 				ankiFields[ankiField] = String(value || '').trim();
 			}
 
+			// Extract and convert tags for Anki
+			const extractedTags = this.tagAnalyzer.convertObsidianTagsToAnki(file);
+
 			const noteData: AnkiNoteData = {
 				deckName: mapping.deckName,
 				modelName: mapping.noteType,
@@ -531,7 +525,10 @@ export default class AnkiSync extends Plugin {
 				}
 			};
 
-			console.log('Final Anki note data:', noteData);
+			// Only add tags field if there are tags to include
+			if (extractedTags && extractedTags.length > 0) {
+				noteData.tags = extractedTags;
+			}
 
 			// Create the card
 			const noteId = await ankiService.addNote(noteData);
