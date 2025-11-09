@@ -283,11 +283,19 @@ this.registerInterval(window.setInterval(() => { /* ... */ }, 1000));
    - Card creation with proper error handling
    - Success feedback with note ID and details
 
-6. **User Experience**
+6. **Sync Status Tracking**
+   - `anki_synced` frontmatter attribute for tracking sync status
+   - Automatic marking of notes as synced after successful card creation
+   - Prevention of duplicate syncs for already synced notes
+   - Force sync command for re-syncing already synced notes
+   - Enhanced error messages for already synced notes
+
+7. **User Experience**
    - Command availability based on tag validation only
    - Comprehensive error handling with specific guidance
-   - Success confirmation with detailed information
+   - Success confirmation with detailed information including sync status
    - CORS configuration support
+   - Clear indication of note sync status
 
 ### Settings Structure
 ```typescript
@@ -312,7 +320,7 @@ interface AnkiSyncSettings {
 ```
 
 ### Current File Structure
-- `main.ts`: Plugin class with settings, commands, validation, and sync logic
+- `main.ts`: Plugin class with settings, commands, validation, sync logic, and sync status tracking
 - `anki-connect.ts`: AnkiConnect API service wrapper
 - `styles.css`: Complete styling for settings UI and error modals
 - `manifest.json`: Plugin metadata
@@ -320,12 +328,14 @@ interface AnkiSyncSettings {
 
 ### Complete Workflow
 1. **Tag Analysis**: Extract language code from hierarchical tags
-2. **Mapping Lookup**: Find configuration for extracted language code
-3. **Frontmatter Validation**: Validate required fields and extract values
-4. **Connection Testing**: Verify AnkiConnect availability and permissions
-5. **Resource Validation**: Confirm deck and note type exist in Anki
-6. **Card Creation**: Create Anki card with extracted field data
-7. **User Feedback**: Show success confirmation with note ID and details
+2. **Sync Status Check**: Verify note hasn't been synced already (unless force sync)
+3. **Mapping Lookup**: Find configuration for extracted language code
+4. **Frontmatter Validation**: Validate required fields and extract values
+5. **Connection Testing**: Verify AnkiConnect availability and permissions
+6. **Resource Validation**: Confirm deck and note type exist in Anki
+7. **Card Creation**: Create Anki card with extracted field data
+8. **Status Update**: Mark note as synced in frontmatter (`anki_synced: true`)
+9. **User Feedback**: Show success confirmation with note ID, details, and sync status
 
 ### Testing Status
 - ✅ **Connection**: AnkiConnect integration working
@@ -333,6 +343,9 @@ interface AnkiSyncSettings {
 - ✅ **Card Creation**: Successfully creates cards in Anki
 - ✅ **Error Handling**: Comprehensive error reporting implemented
 - ✅ **User Interface**: Modal system providing clear feedback
+- ✅ **Sync Status Tracking**: Notes properly marked as synced after successful sync
+- ✅ **Duplicate Prevention**: Already synced notes detected and handled appropriately
+- ✅ **Force Sync**: Ability to re-sync already synced notes working
 
 ### 🔧 Configuration Requirements
 **AnkiConnect Setup**:

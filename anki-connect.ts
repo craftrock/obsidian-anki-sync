@@ -58,18 +58,6 @@ if (responseData.error) {
 			}
 
 			return responseData.result;
-
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-			}
-
-			const data: AnkiConnectResponse = await response.json();
-			
-			if (data.error) {
-				throw new Error(data.error || 'Unknown AnkiConnect error');
-			}
-
-			return data.result;
 		} catch (error) {
 			if (error instanceof Error) {
 				throw new Error(`AnkiConnect request failed: ${error.message}`);
